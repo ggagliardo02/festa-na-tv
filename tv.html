@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Festa na TV</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/css/common.css">
+<link rel="stylesheet" href="/css/tv.css">
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <!-- LOBBY -->
+    <section id="lobby" class="screen">
+      <div class="lb-left">
+        <div class="logo"><span>FESTA</span><b>na TV</b></div>
+        <div class="join-card">
+          <img id="qr" alt="QR code">
+          <div class="join-txt">
+            <div class="mut">Aponte a câmera do celular<br>ou entre em</div>
+            <div id="joinUrl" class="url">...</div>
+            <div class="mut">e digite o código</div>
+            <div id="roomCode" class="code">····</div>
+          </div>
+        </div>
+        <div id="slots" class="slots"></div>
+        <div id="lbHint" class="lb-hint">O primeiro a entrar vira o <b>host</b> 👑 e escolhe o jogo.</div>
+      </div>
+      <div class="lb-right">
+        <div class="lb-head">
+          <div id="modeTag" class="mode-tag">🎮 Jogo único</div>
+          <div id="catTags" class="cat-tags"></div>
+        </div>
+        <div id="catalog" class="catalog"></div>
+        <div id="selInfo" class="sel-info"></div>
+      </div>
+    </section>
+
+    <!-- TUTORIAL -->
+    <section id="tutorial" class="screen hidden">
+      <div class="tut-head"><span id="tutEmoji" class="tut-emoji"></span><div><div class="mut" id="tutKicker">Como jogar</div><h1 id="tutTitle"></h1></div></div>
+      <ol id="tutSteps" class="tut-steps"></ol>
+      <div id="tutReady" class="tut-ready"></div>
+      <div class="mut tut-foot">Aperte <b>Entendi</b> no celular. O host pode começar a qualquer momento.</div>
+    </section>
+
+    <!-- JOGO -->
+    <section id="game" class="screen hidden"></section>
+
+    <!-- RESULTADO / PLACAR -->
+    <section id="scores" class="screen hidden"></section>
+
+    <!-- overlays -->
+    <div id="countdown" class="countdown hidden"></div>
+    <div id="banner" class="banner hidden"></div>
+    <div id="toasts" class="toasts"></div>
+    <canvas id="confetti" width="1280" height="720"></canvas>
+    <div id="disc" class="disc hidden">Reconectando ao servidor…</div>
+  </div>
+</div>
+<div id="soundGate" class="sound-gate"><button id="soundBtn" autofocus>▶ Começar a festa<br><small>(ativa o som da TV)</small></button></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/shared.js"></script>
+<script src="/games/magnata.js"></script>
+<script src="/games/stop.js"></script>
+<script src="/games/arena.js"></script>
+<script src="/games/golfe.js"></script>
+<script src="/games/quiz.js"></script>
+<script src="/games/rabisco.js"></script>
+<script src="/games/provavel.js"></script>
+<script src="/games/duelo.js"></script>
+<script src="/games/corrida.js"></script>
+<script src="/games/batata.js"></script>
+<script src="/games/memoria.js"></script>
+<script src="/games/sumo.js"></script>
+<script src="/games/moedas.js"></script>
+<script src="/js/tv.js"></script>
+</body>
+</html>
