@@ -47,6 +47,8 @@ Assim funciona sem o PC ligado e até com o celular no 4G.
 3. Build Command: `npm install` · Start Command: `npm start` · Plano: Free.
 4. Abra `https://SEU-APP.onrender.com/tv` na TV.
 
+O serviço está ligado ao GitHub: cada commit novo no `main` faz o Render atualizar o site sozinho (uns 3 minutos).
+
 No plano grátis o Render "dorme" depois de um tempo parado: a primeira abertura pode levar uns 30-60 segundos.
 
 ## Estrutura
