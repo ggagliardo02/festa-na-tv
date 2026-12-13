@@ -21,7 +21,7 @@
     players: {},          // pid -> {pid,name,color,photo}
     joinOrder: [],
     phase: 'lobby',
-    lobby: { mode: 'single', cats: [], game: null, opts: {}, tutorial: true },
+    lobby: { mode: 'single', cats: [], game: null, opts: {}, tutorial: true, battleN: 0 },
     run: null,            // partida atual
   };
 
@@ -132,6 +132,7 @@
     if ('game' in p) { L.game = F.games[p.game] ? p.game : null; L.opts = {}; if (L.game) for (const o of F.games[L.game].options || []) L.opts[o.key] = o.def; }
     if (p.opt && L.game) { const o = (F.games[L.game].options || []).find((x) => x.key === p.opt.key); if (o && o.choices.some((c) => c.v === p.opt.v)) L.opts[o.key] = p.opt.v; }
     if (typeof p.tutorial === 'boolean') L.tutorial = p.tutorial;
+    if (p.battleN != null && [0, 2, 3, 4, 5, 6, 8, 10, 13].includes(+p.battleN)) L.battleN = +p.battleN;
     F.sfx('click');
     renderLobby();
     broadcastLobby();
@@ -192,7 +193,7 @@
     }
     const si = $('#selInfo');
     if (L.mode === 'battle') {
-      const cnt = Math.min(pool.length, battleCount(n));
+      const cnt = battleCount(n);
       si.innerHTML = `<h3>⚔️ Modo batalha</h3>${n < 2 ? 'Precisa de pelo menos 2 jogadores.' : `Serão <b>${cnt} jogos</b> sorteados entre os ${pool.length} destacados. Quem somar mais pontos vence!`}`;
     } else if (L.game) {
       const g = F.games[L.game];
@@ -204,7 +205,7 @@
   }
 
   // ---------- partidas ----------
-  function battleCount(n) { return n <= 2 ? 3 : n === 3 ? 4 : 5; }
+  function battleCount(n) { return S.lobby.battleN || (n <= 2 ? 3 : n === 3 ? 4 : 5); }
 
   function startRun() {
     const plist = activePlayers();
@@ -214,7 +215,9 @@
     if (L.mode === 'battle') {
       const pool = F.shuffle(battlePool(n));
       if (n < 2 || !pool.length) return toast('Precisa de 2+ jogadores e jogos nas categorias escolhidas');
-      playlist = pool.slice(0, battleCount(n)).map((g) => ({ id: g.id, opts: defaultsFor(g, true) }));
+      const want = battleCount(n); const list2 = [];
+      while (list2.length < want) { const round = F.shuffle(pool); if (list2.length && round[0] === list2[list2.length - 1] && round.length > 1) round.push(round.shift()); list2.push(...round); }
+      playlist = list2.slice(0, want).map((g) => ({ id: g.id, opts: defaultsFor(g, true) }));
     } else {
       const g = F.games[L.game];
       if (!g) return toast('O host precisa escolher um jogo');

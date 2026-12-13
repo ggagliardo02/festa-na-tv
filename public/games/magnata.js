@@ -41,6 +41,37 @@
     { t: 'Ganhou um concurso de dança. Receba $75.', f: ['money', 75] },
   ];
 
+  // ---------- carta "Título de Posse" (igual às do jogo de tabuleiro) ----------
+  const DARK_HEAD = ['azulc', 'amarelo', 'laranja', 'verde'];
+  function titleCard(i, o = {}) {
+    const q = SQ[i], money = Festa.money, w = o.w || 300;
+    const head = q.k === 'prop' ? GROUPS[q.g].c : '#2b2f45';
+    const hc = q.k === 'prop' && DARK_HEAD.includes(q.g) ? '#1b1530' : '#fff';
+    const row = (l, v, on) => `<div style="display:flex;justify-content:space-between;padding:3px 8px;border-radius:6px;${on ? 'background:#ffe27a;font-weight:700' : ''}"><span>${l}</span><b>${v}</b></div>`;
+    let body = '', foot = '';
+    if (q.k === 'prop') {
+      const L = ['Aluguel', 'Com 1 casa', 'Com 2 casas', 'Com 3 casas', 'Com 4 casas', 'Com HOTEL'];
+      body = q.rent.map((v, k) => row(L[k], money(v), o.owned && !o.m && (o.h || 0) === k)).join('');
+      const hp = GROUPS[q.g].house;
+      foot = `<div>Com todas da cor e sem casas, o aluguel <b>dobra</b> (${money(q.rent[0] * 2)})</div><div>Cada casa custa <b>${money(hp)}</b> · Hotel: <b>${money(hp)}</b> + 4 casas</div>`;
+    } else if (q.k === 'rail') {
+      body = [1, 2, 3, 4].map((n) => row(`Com ${n} transporte${n > 1 ? 's' : ''}`, money(25 * Math.pow(2, n - 1)), o.owned && !o.m && o.cnt === n)).join('');
+    } else {
+      body = row('Com 1 empresa', '4 × dados', o.owned && !o.m && o.cnt === 1) + row('Com as 2 empresas', '10 × dados', o.owned && !o.m && o.cnt === 2);
+    }
+    foot += `<div>Hipoteca: <b>${money(q.price / 2)}</b> · Preço: <b>${money(q.price)}</b></div>`;
+    const icon = q.k === 'rail' ? ICON.railIcons[q.n] : q.k === 'util' ? ICON.util : '';
+    return `<div style="width:${w}px;background:#fffdf5;color:#1b1530;border-radius:14px;overflow:hidden;border:3px solid #1b1530;box-shadow:0 14px 40px rgba(0,0,0,.45);text-align:left;position:relative;font-size:${w > 260 ? 16 : 14}px">
+      <div style="background:${head};color:${hc};padding:8px 10px;text-align:center;border-bottom:3px solid #1b1530"><div style="font-size:11px;letter-spacing:3px;font-weight:700">TÍTULO DE POSSE</div><div style="font-size:${w > 260 ? 24 : 20}px;font-weight:700">${icon} ${Festa.esc(q.n)}</div></div>
+      <div style="padding:8px 8px 4px">${body}</div>
+      <div style="padding:2px 12px 10px;font-size:12.5px;line-height:1.35;color:#444">${foot}</div>
+      ${o.ownerName ? `<div style="padding:6px 12px;background:${o.ownerColor};color:#fff;font-weight:700;font-size:13px">Dono: ${Festa.esc(o.ownerName)}${o.h ? ` · ${o.h === 5 ? '🏨 hotel' : '🏠'.repeat(o.h)}` : ''}</div>` : '<div style="padding:6px 12px;background:#e8e4d6;font-weight:700;font-size:13px">Sem dono · à venda</div>'}
+      ${o.m ? '<div style="position:absolute;top:44%;left:-10%;right:-10%;transform:rotate(-18deg);text-align:center;font-size:30px;font-weight:700;color:#d32f2f;border:4px solid #d32f2f;background:rgba(255,255,255,.75)">HIPOTECADA</div>' : ''}
+      ${o.now != null ? `<div style="background:#1b1530;color:#ffe27a;text-align:center;font-weight:700;padding:8px;font-size:${w > 260 ? 22 : 18}px">${o.nowLabel || 'Aluguel agora'}: ${money(o.now)}</div>` : ''}
+    </div>`;
+  }
+  Festa.mgTitleCard = titleCard;
+
   // tamanho do tabuleiro
   const B = 700, C = 92, S = (B - 2 * C) / 9;
   function rect(i) {
@@ -66,7 +97,8 @@
     ],
     controls: 'botões de ação no seu turno, e abas pra construir, hipotecar e negociar. Seu dinheiro e suas cidades sempre aparecem no celular.',
     options: [
-      { key: 'rounds', label: 'Fim do jogo', choices: [{ v: 15, label: '15 rodadas' }, { v: 30, label: '30 rodadas' }, { v: 0, label: 'Até sobrar 1' }], def: 30 },
+      { key: 'rounds', label: 'Fim do jogo', choices: [{ v: 0, label: 'Sem limite (até sobrar 1)' }, { v: -1, label: 'Até o 1º falir' }, { v: 15, label: '15 rodadas' }, { v: 30, label: '30 rodadas' }], def: 0 },
+      { key: 'tut', label: 'Primeira rodada com tutorial', choices: [{ v: 1, label: 'Sim' }, { v: 0, label: 'Não' }], def: 1 },
       { key: 'turbo', label: 'Início turbo (2 cidades grátis)', choices: [{ v: 1, label: 'Sim' }, { v: 0, label: 'Não' }], def: 1 },
       { key: 'cash', label: 'Dinheiro inicial', choices: [{ v: 1500, label: '$1.500' }, { v: 2000, label: '$2.000' }], def: 1500 },
     ],
@@ -78,6 +110,25 @@
       const own = {}, houses = {}, mort = {};
       let deck = Festa.shuffle(CARDS.map((_, i) => i)), turnIdx = 0, turn = pids[0], phase = 'idle', round = 1, pot = 0, lastDice = [1, 1], debt = null, idleT = null, offer = null;
       const logLines = [];
+      const tipsSeen = {}; let curTip = null, tipT = null;
+      function tip(key, text) {
+        if (!ctx.opts.tut || tipsSeen[key] || round > 2) return;
+        tipsSeen[key] = true; curTip = text;
+        const el = $('#mTip'); if (el) { el.innerHTML = '💡 ' + text; el.style.display = 'block'; }
+        ctx.clear(tipT); tipT = ctx.after(9000, () => { const e2 = $('#mTip'); if (e2) e2.style.display = 'none'; });
+      }
+      function ownerInfo(i) {
+        const o = own[i]; const q = SQ[i];
+        const cnt = o ? SQ.filter((x, j) => x.k === q.k && own[j] === o).length : 0;
+        return { owned: !!o, ownerName: o ? ctx.p(o).name : null, ownerColor: o ? ctx.col(o) : null, h: houses[i] || 0, m: !!mort[i], cnt };
+      }
+      function showTitle(i, extra, ms) {
+        const card = $('#mCard');
+        card.style.display = 'flex';
+        card.innerHTML = `<div class="pop">${titleCard(i, { ...ownerInfo(i), w: 320, ...(extra || {}) })}</div>`;
+        if (ms) ctx.after(ms, () => { if (card.innerHTML.includes('TÍTULO DE POSSE')) card.style.display = 'none'; });
+      }
+      function hideCard() { const c = $('#mCard'); if (c) c.style.display = 'none'; }
       const root = ctx.root;
       const $ = (s) => root.querySelector(s);
       root.innerHTML = `<div id="mb" style="position:absolute;left:10px;top:10px;width:${B}px;height:${B}px;background:#cfe8d0;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.5)"></div>
@@ -91,7 +142,8 @@
           <div id="mDice" style="display:flex;gap:18px;margin-top:10px"></div>
           <div id="mMsg" style="font-size:22px;color:#1b1530;font-weight:600;text-align:center;padding:0 30px;min-height:60px"></div>
           <div id="mPot" style="font-size:18px;color:#1b5e20;font-weight:600"></div>
-          <div id="mCard" style="position:absolute;inset:60px;display:none;align-items:center;justify-content:center"></div></div>`;
+          <div id="mCard" style="position:absolute;inset:20px;display:none;align-items:center;justify-content:center;z-index:6"></div>
+          <div id="mTip" style="position:absolute;left:14px;right:14px;bottom:14px;display:none;background:#fff3b0;color:#1b1530;border:3px solid #ffc93d;border-radius:14px;padding:10px 14px;font-size:18px;font-weight:600;z-index:7"></div></div>`;
         for (let i = 0; i < 40; i++) {
           const [x, y, w, hh] = rect(i), q = SQ[i], sd = side(i);
           const band = q.k === 'prop' ? GROUPS[q.g].c : null;
@@ -136,7 +188,7 @@
       }
       function side_() {
         const mr = $('#mr');
-        mr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:26px;font-weight:700">🏙️ Magnata</div><div class="timer" style="font-size:20px">Rodada ${round}${ctx.opts.rounds ? '/' + ctx.opts.rounds : ''}</div></div>` +
+        mr.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:26px;font-weight:700">🏙️ Magnata</div><div class="timer" style="font-size:20px">Rodada ${round}${ctx.opts.rounds > 0 ? '/' + ctx.opts.rounds : ''}</div></div>` +
           pids.map((p) => {
             const s = st[p]; const props = Object.keys(own).filter((i) => own[i] === p).map(Number);
             return `<div style="display:flex;align-items:center;gap:10px;background:${p === turn ? '#2b356f' : 'var(--card)'};border:3px solid ${p === turn ? ctx.col(p) : 'transparent'};border-radius:16px;padding:6px 12px;opacity:${s.out ? 0.35 : 1}">
@@ -200,7 +252,7 @@
         for (let i = 0; i < 40; i++) if (own[i] === p) {
           const q = SQ[i];
           out.push({ i, n: q.n, c: q.k === 'prop' ? GROUPS[q.g].c : '#cfd6e6', k: q.k, h: houses[i] || 0, m: !!mort[i], rent: rentOf(i, 7), hc: q.k === 'prop' ? GROUPS[q.g].house : 0,
-            mono: q.k === 'prop' && hasMonopoly(p, q.g), cb: canBuild(p, i), cs: canSellHouse(p, i), cm: canMortgage(p, i), cu: canUnmortgage(p, i), mv: Math.floor(q.price / 2), uv: Math.ceil(q.price * 0.55) });
+            mono: q.k === 'prop' && hasMonopoly(p, q.g), cb: canBuild(p, i), cs: canSellHouse(p, i), cm: canMortgage(p, i), cu: canUnmortgage(p, i), sb: canSellBank(p, i), mv: Math.floor(q.price / 2), uv: Math.ceil(q.price * 0.55) });
         }
         return out;
       }
@@ -209,7 +261,10 @@
       function panel(p, extra) {
         const s = st[p];
         const isTurn = p === turn && !s.out;
-        const d = { cash: s.cash, pos: SQ[s.pos].n, jail: s.jail, jcards: s.jailCards, props: propList(p), turn: isTurn, phase: isTurn ? phase : 'watch', turnName: ctx.p(turn) ? ctx.p(turn).name : '', out: s.out, round, ...extra };
+        const d = { cash: s.cash, pos: SQ[s.pos].n, posI: s.pos, jail: s.jail, jcards: s.jailCards, props: propList(p), turn: isTurn, phase: isTurn ? phase : 'watch', turnName: ctx.p(turn) ? ctx.p(turn).name : '', out: s.out, round, ...extra };
+        d.board = SQ.map((q, i) => (q.price ? { i, ...ownerInfo(i), mine: own[i] === p } : null)).filter(Boolean);
+        if (isTurn && curTip && ctx.opts.tut && round <= 2) d.tip = curTip;
+        if (isTurn && phase === 'buy') d.buyI = s.pos, d.buyPrice = SQ[s.pos].price, d.canAfford = s.cash >= SQ[s.pos].price;
         if (isTurn && phase === 'post') d.others = others(p), d.mine = propList(p).filter((x) => !x.h && !groupHasHouses(x.i)).map((x) => ({ i: x.i, n: x.n, c: x.c, price: SQ[x.i].price, m: x.m }));
         if (debt && debt.p === p) { d.phase = 'debt'; d.owe = -s.cash; d.canPay = s.cash >= 0; }
         if (offer && offer.to === p) { d.phase = 'offer'; d.offer = offer.view; }
@@ -221,6 +276,8 @@
       function startTurn() {
         if (gameOver()) return;
         const s = st[turn];
+        curTip = null; hideCard();
+        if (round === 1 && turnIdx === 0) tip('start', 'Rodada tutorial! Na sua vez, toque em 🎲 Rolar dados no celular. O peão anda sozinho na TV.');
         phase = s.jail ? 'jail' : 'pre';
         s.doubles = 0;
         msg(`Vez de ${nm(turn)} ${s.jail ? '🚔 (na prisão)' : ''}`);
@@ -267,7 +324,7 @@
         phase = 'moving';
         const iv = ctx.every(170, () => {
           s.pos = (s.pos + dir + 40) % 40;
-          if (s.pos === 0 && dir > 0) gain(p, 200, 'passou pelo Início');
+          if (s.pos === 0 && dir > 0) { gain(p, 200, 'passou pelo Início'); tip('go', 'Passou pelo Início: ganha $200 de salário toda volta!'); }
           placeToken(p); ctx.sfx('step');
           if (--left <= 0) { ctx.clear(iv); ctx.after(250, () => land(p, again, then)); }
         });
@@ -280,6 +337,7 @@
       function sendJail(p) {
         const s = st[p]; s.pos = 10; s.jail = 1; s.doubles = 0; placeToken(p);
         ctx.sfx('bad'); ctx.shake(); ctx.banner(`🚔 ${Festa.esc(ctx.p(p).name)} foi preso!`, '#ff6b7a', 1600);
+        tip('jail', 'Na prisão: na próxima vez tente tirar dupla nos dados, pague $50 de fiança ou use o cartão Saia da Prisão.');
         ctx.fx(p, 'vibrate', { ms: 400 });
         finishLanding(p, false);
       }
@@ -290,27 +348,36 @@
           const o = own[i];
           if (!o) {
             phase = 'buy'; msg(`${nm(p)} caiu em <b>${q.n}</b> (${Festa.money(q.price)}). Vai comprar?`);
+            showTitle(i, { now: q.price, nowLabel: 'À venda por' });
+            tip('buy', 'Cidade sem dono! Se comprar, quem cair aqui te paga o aluguel que está na carta. Compre ou toque em "Agora não".');
             s.again = again; panels(); armIdle(); return;
           }
           if (o !== p && !mort[i] && !st[o].out) {
             const r = rentOf(i, lastDice[0] + lastDice[1]);
             msg(`${nm(p)} caiu em <b>${q.n}</b> de ${nm(o)}: aluguel ${Festa.money(r)}`);
-            pay(p, r, o, `aluguel de ${q.n}`);
-            ctx.fx(o, 'vibrate', { ms: 80 }); ctx.fx(o, 'toast', { text: `+${Festa.money(r)} de aluguel 🤑` });
-            if (r >= 300) { ctx.shake(); ctx.banner(`💸 ${Festa.money(r)}!`, '#ffc93d', 1300); }
-            return checkDebt(p, () => finishLanding(p, again), o);
+            showTitle(i, { now: r, nowLabel: 'Aluguel a pagar' });
+            tip('rent', 'Caiu na cidade de outro jogador: paga o aluguel da linha amarela da carta. Mais casas = aluguel maior.');
+            phase = 'paying'; panels();
+            ctx.after(2600, () => {
+              hideCard();
+              pay(p, r, o, `aluguel de ${q.n}`);
+              ctx.fx(o, 'vibrate', { ms: 80 }); ctx.fx(o, 'toast', { text: `+${Festa.money(r)} de aluguel 🤑` });
+              if (r >= 300) { ctx.shake(); ctx.banner(`💸 ${Festa.money(r)}!`, '#ffc93d', 1300); }
+              checkDebt(p, () => finishLanding(p, again), o);
+            });
+            return;
           }
           msg(o === p ? `${nm(p)} está em casa: <b>${q.n}</b>` : `<b>${q.n}</b> está hipotecada. Sem aluguel!`);
           return finishLanding(p, again);
         }
-        if (q.k === 'tax') { msg(`${nm(p)} caiu em ${q.n}`); pay(p, q.v, 'pot', q.n); return checkDebt(p, () => finishLanding(p, again)); }
+        if (q.k === 'tax') { tip('tax', 'Impostos vão pro pote das Férias 🏖️. Quem parar nas Férias leva o pote inteiro!'); msg(`${nm(p)} caiu em ${q.n}`); pay(p, q.v, 'pot', q.n); return checkDebt(p, () => finishLanding(p, again)); }
         if (q.k === 'gojail') return sendJail(p);
         if (q.k === 'free') {
           if (pot) { gain(p, pot, 'pote das Férias'); ctx.banner(`🏖️ ${Festa.esc(ctx.p(p).name)} pegou o pote: ${Festa.money(pot)}!`, '#ffc93d', 1800); ctx.confetti(); pot = 0; }
           else msg(`${nm(p)} está de férias 🏖️`);
           return finishLanding(p, again);
         }
-        if (q.k === 'card') return drawCard(p, again);
+        if (q.k === 'card') { tip('card', 'Sorte ou Revés: uma carta surpresa. Pode ser bônus, multa, prisão ou um passeio pelo tabuleiro.'); return drawCard(p, again); }
         msg(`${nm(p)} está em ${q.n}`);
         finishLanding(p, again);
       }
@@ -353,6 +420,7 @@
         side_();
         if (st[p].cash >= 0) { if (cont) cont(); return false; }
         debt = { p, cont, creditor };
+        tip('debt', 'Sem dinheiro! Venda casas, hipoteque ou venda cidades pro banco pelo celular até ficar positivo. Se não der, é falência.');
         msg(`${nm(p)} está devendo ${Festa.money(-st[p].cash)}! Precisa vender ou hipotecar.`);
         ctx.fx(p, 'vibrate', { ms: 500 });
         if (liquid(p) < 0) { ctx.after(1200, () => bankrupt(p, creditor)); return false; }
@@ -391,6 +459,7 @@
         placeToken(p);
         const d = debt; debt = null;
         ctx.wait(p, 'Você faliu 💀', 'Mas pode continuar assistindo e zoando os outros!', '💀');
+        if (ctx.opts.rounds === -1) return finishGame(`${ctx.p(p).name} faliu! Fim de jogo`);
         if (gameOver()) return;
         if (p === turn) ctx.after(1500, nextTurn); else if (d && d.cont) d.cont();
       }
@@ -398,16 +467,19 @@
         if (st[p].out) return;
         side_();
         if (again && !st[p].jail && p === turn) {
+          tip('double', 'Tirou números iguais (dupla): joga de novo! Mas 3 duplas seguidas mandam pra prisão.');
           phase = 'pre'; msg(`${nm(p)} tirou dupla: <b>joga de novo!</b> 🎲`); panels(); armIdle(); return;
         }
-        phase = 'post'; panels(); armIdle();
+        phase = 'post'; curTip = null;
+        tip('post', 'Antes de passar a vez você pode olhar as cartas, construir, hipotecar ou negociar no celular. Depois toque em ✅ Encerrar minha vez.');
+        panels(); armIdle();
       }
       function nextTurn() {
         if (gameOver()) return;
         let k = 0;
         do { turnIdx = (turnIdx + 1) % pids.length; if (turnIdx === 0) round++; k++; } while (st[pids[turnIdx]].out && k < 10);
         turn = pids[turnIdx];
-        if (ctx.opts.rounds && round > ctx.opts.rounds) return finishGame('Acabaram as rodadas!');
+        if (ctx.opts.rounds > 0 && round > ctx.opts.rounds) return finishGame('Acabaram as rodadas!');
         startTurn();
       }
       function gameOver() {
@@ -443,6 +515,7 @@
         if (debt && debt.p === p) {
           if (d.a === 'sell') sellHouse(p, d.i);
           else if (d.a === 'mort') mortgage(p, d.i);
+          else if (d.a === 'sellbank') sellBank(p, d.i);
           else if (d.a === 'bankrupt') return bankrupt(p, debt.creditor);
           if (!silent) panels();
           if (st[p].cash >= 0 && !silent) resolveDebt();
@@ -456,23 +529,26 @@
         if (d.a === 'buy' && phase === 'buy') {
           const i = s.pos, q = SQ[i];
           if (own[i] || s.cash < q.price) return;
-          s.cash -= q.price; own[i] = p; drawSquare(i);
+          s.cash -= q.price; own[i] = p; drawSquare(i); hideCard();
           ctx.sfx('coin'); ctx.confetti(rect(i)[0] + 20, rect(i)[1] + 20, 40);
           log(`🏠 ${nm(p)} comprou <b>${q.n}</b> por ${Festa.money(q.price)}`);
-          if (q.k === 'prop' && hasMonopoly(p, q.g)) { ctx.banner(`🎉 ${Festa.esc(ctx.p(p).name)} completou a cor!`, GROUPS[q.g].c, 1800); ctx.sfx('win'); }
+          if (q.k === 'prop' && hasMonopoly(p, q.g)) { tip('mono', 'Completou uma cor! O aluguel sem casa dobra e agora dá pra construir casas e hotel na aba 🏠 Construir.'); ctx.banner(`🎉 ${Festa.esc(ctx.p(p).name)} completou a cor!`, GROUPS[q.g].c, 1800); ctx.sfx('win'); }
           return finishLanding(p, s.again);
         }
-        if (d.a === 'skip' && phase === 'buy') { log(`${nm(p)} não comprou ${SQ[s.pos].n}`); return finishLanding(p, s.again); }
+        if (d.a === 'skip' && phase === 'buy') { hideCard(); log(`${nm(p)} não comprou ${SQ[s.pos].n}`); return finishLanding(p, s.again); }
         if (phase === 'post' || phase === 'pre' || phase === 'jail') {
           if (d.a === 'build' && canBuild(p, d.i)) { const q = SQ[d.i]; s.cash -= GROUPS[q.g].house; houses[d.i] = (houses[d.i] || 0) + 1; drawSquare(d.i); ctx.sfx('build'); log(`${houses[d.i] === 5 ? '🏨' : '🏠'} ${nm(p)} construiu em ${q.n}`); if (houses[d.i] === 5) ctx.banner(`🏨 Hotel em ${q.n}!`, GROUPS[q.g].c, 1500); return panels(); }
           if (d.a === 'sell') { sellHouse(p, d.i); return panels(); }
           if (d.a === 'mort') { mortgage(p, d.i); return panels(); }
+          if (d.a === 'sellbank') { sellBank(p, d.i); return panels(); }
           if (d.a === 'unmort' && canUnmortgage(p, d.i)) { const v = Math.ceil(SQ[d.i].price * 0.55); s.cash -= v; delete mort[d.i]; drawSquare(d.i); log(`${nm(p)} recuperou ${SQ[d.i].n}`); ctx.sfx('coin'); return panels(); }
           if (d.a === 'offer' && !offer) return makeOffer(p, d);
         }
         if (d.a === 'end' && phase === 'post') { ctx.clear(idleT); return nextTurn(); }
       }
       function sellHouse(p, i) { if (!canSellHouse(p, i)) return; const q = SQ[i]; houses[i]--; st[p].cash += GROUPS[q.g].house / 2; drawSquare(i); log(`${nm(p)} vendeu uma casa em ${q.n}`); ctx.sfx('coin'); }
+      function canSellBank(p, i) { return own[i] === p && !mort[i] && !groupHasHouses(i); }
+      function sellBank(p, i) { if (!canSellBank(p, i)) return; const v = Math.floor(SQ[i].price / 2); delete own[i]; st[p].cash += v; drawSquare(i); log(`${nm(p)} vendeu ${SQ[i].n} pro banco (+${Festa.money(v)})`); ctx.sfx('coin'); }
       function mortgage(p, i) { if (!canMortgage(p, i)) return; mort[i] = true; st[p].cash += Math.floor(SQ[i].price / 2); drawSquare(i); log(`${nm(p)} hipotecou ${SQ[i].n} (+${Festa.money(SQ[i].price / 2)})`); ctx.sfx('coin'); }
       function makeOffer(p, d) {
         const other = d.to, i = d.i, price = Math.max(0, Math.min(5000, Math.round(+d.price || 0)));
@@ -509,43 +585,77 @@
     // ---------- celular ----------
     phone: {
       mg(root, d, api) {
-        const tab = (Festa._mgTab = Festa._mgTab || { t: 'acoes' });
+        const tab = (Festa._mgTab = Festa._mgTab || { t: 'acoes', w: 'minhas' });
         const money = Festa.money;
+        const rerender = () => Festa.games.magnata.phone.mg(root, d, api);
+        const boardInfo = (i) => (d.board || []).find((b) => b.i === i) || {};
+        const openCard = (i) => {
+          const mb = document.getElementById('modalBody'), m = document.getElementById('modal');
+          if (!mb || !m) return;
+          const w = Math.min(330, window.innerWidth - 50);
+          mb.innerHTML = `<div style="display:flex;justify-content:center">${titleCard(i, { ...boardInfo(i), w })}</div>`;
+          m.classList.remove('hidden');
+        };
         const head = `<div style="display:flex;align-items:center;justify-content:space-between;background:var(--card);border-radius:18px;padding:12px 16px">
           <div><div class="mut" style="font-size:13px">Seu dinheiro</div><div style="font-size:34px;font-weight:700;color:${d.cash < 0 ? 'var(--bad)' : 'var(--good)'}">${money(d.cash)}</div></div>
-          <div style="text-align:right"><div class="mut" style="font-size:13px">Você está em</div><div style="font-weight:700">${api.esc(d.pos)} ${d.jail ? '🚔' : ''}</div>${d.jcards ? '<div style="font-size:13px">🎫 Saia da Prisão</div>' : ''}</div></div>`;
-        const propRow = (x, right) => `<div style="display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:8px 10px;border-left:10px solid ${x.c};${x.m ? 'opacity:.55' : ''}"><div style="flex:1"><b>${api.esc(x.n)}</b>${x.mono ? ' ⭐' : ''}<div class="mut" style="font-size:13px">${x.m ? 'Hipotecada' : `Aluguel ${money(x.rent)}`}${x.h ? ` · ${x.h === 5 ? '🏨' : '🏠'.repeat(x.h)}` : ''}</div></div>${right || ''}</div>`;
+          <div style="text-align:right"><div class="mut" style="font-size:13px">Você está em</div><div style="font-weight:700">${api.esc(d.pos)} ${d.jail ? '🚔' : ''}</div>${d.jcards ? '<div style="font-size:13px">🎫 Saia da Prisão</div>' : ''}</div></div>
+          ${d.tip ? `<div style="margin-top:10px;background:#fff3b0;color:#1b1530;border-radius:14px;padding:10px 12px;font-weight:600;font-size:16px">💡 ${api.esc(d.tip)}</div>` : ''}`;
+        const propRow = (x, right) => `<div style="display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:8px 10px;border-left:10px solid ${x.c};${x.m ? 'opacity:.55' : ''}"><div style="flex:1" data-card="${x.i}"><b>${api.esc(x.n)}</b>${x.mono ? ' ⭐' : ''} <span style="font-size:13px">🃏</span><div class="mut" style="font-size:13px">${x.m ? 'Hipotecada' : `Aluguel ${money(x.rent)}`}${x.h ? ` · ${x.h === 5 ? '🏨' : '🏠'.repeat(x.h)}` : ''} · toque pra ver a carta</div></div>${right || ''}</div>`;
+        const allCards = () => {
+          let h = '<div class="mut" style="font-size:14px;margin-bottom:6px">Toque numa carta pra ver o aluguel completo.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">';
+          for (const b of d.board || []) {
+            const q = SQ[b.i];
+            const c = q.k === 'prop' ? GROUPS[q.g].c : '#cfd6e6';
+            h += `<button data-card="${b.i}" style="text-align:left;font:inherit;color:#1b1530;background:#fffdf5;border:0;border-top:12px solid ${c};border-radius:10px;padding:6px 8px;${b.m ? 'opacity:.55' : ''}"><b style="font-size:14px">${api.esc(q.n)}</b><div style="font-size:12px">${money(q.price)}${b.h ? ' · ' + (b.h === 5 ? '🏨' : '🏠'.repeat(b.h)) : ''}</div><div style="font-size:12px;font-weight:700;color:${b.ownerColor || '#777'}">${b.ownerName ? (b.mine ? 'Sua' : api.esc(b.ownerName)) : 'à venda'}</div></button>`;
+          }
+          return h + '</div>';
+        };
+        const bind = () => {
+          root.querySelectorAll('[data-card]').forEach((el) => (el.onclick = (e) => { e.stopPropagation(); openCard(+el.dataset.card); }));
+          root.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
+            const a = b.dataset.a;
+            if (a === 'sellbank' && !confirm('Vender essa cidade pro banco pela metade do preço? Ela volta a ficar à venda.')) return;
+            api.send({ a, i: b.dataset.i != null ? +b.dataset.i : undefined }); api.vibrate(25);
+            if (['roll', 'buy', 'skip', 'end'].includes(a)) root.querySelectorAll('[data-a]').forEach((x) => (x.disabled = true));
+          }));
+          root.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab.t = b.dataset.tab; tab.sel = null; rerender(); }));
+          root.querySelectorAll('[data-w]').forEach((b) => (b.onclick = () => { tab.w = b.dataset.w; rerender(); }));
+          root.querySelectorAll('[data-sel]').forEach((b) => (b.onclick = () => { tab.sel = { i: +b.dataset.sel, to: b.dataset.to, price: 100 }; rerender(); }));
+          root.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { tab.sel.price = Math.max(0, (tab.sel.price != null ? tab.sel.price : 100) + +b.dataset.p); rerender(); }));
+          const so = root.querySelector('#sendOffer');
+          if (so) so.onclick = () => { api.send({ a: 'offer', i: tab.sel.i, to: tab.sel.to, price: tab.sel.price }); tab.sel = null; api.toast('Proposta enviada!'); rerender(); };
+          const oy = root.querySelector('#oY'), on = root.querySelector('#oN');
+          if (oy) oy.onclick = () => api.send({ a: 'offerReply', ok: true });
+          if (on) on.onclick = () => api.send({ a: 'offerReply', ok: false });
+          const bk = root.querySelector('#bk');
+          if (bk) bk.onclick = () => { if (confirm('Declarar falência? Você sai do jogo.')) api.send({ a: 'bankrupt' }); };
+        };
         let html = head;
         const ph = d.phase;
         if (d.out) { root.innerHTML = head + '<div class="result"><div class="e">💀</div><h2>Você faliu</h2><p class="mut">Assista e zoe os outros!</p></div>'; return; }
         if (ph === 'offer') {
           const o = d.offer;
           html += `<div class="opts" style="border:3px solid ${o.fromColor};margin-top:12px"><div class="scr-title">🤝 Proposta de ${api.esc(o.from)}</div>
-            <p style="font-size:20px;text-align:center">${o.buying ? `Quer <b>comprar</b> sua cidade` : `Quer te <b>vender</b>`} <b style="color:${o.c}">${api.esc(o.prop)}</b>${o.m ? ' (hipotecada)' : ''} por <b>${money(o.price)}</b></p>
+            <p style="font-size:20px;text-align:center">${o.buying ? 'Quer <b>comprar</b> sua cidade' : 'Quer te <b>vender</b>'} <b style="color:${o.c}">${api.esc(o.prop)}</b>${o.m ? ' (hipotecada)' : ''} por <b>${money(o.price)}</b></p>
             <div class="choices c2"><button class="choice" style="background:var(--good);color:#062b16" id="oY">✅ Aceitar</button><button class="choice" style="background:var(--bad)" id="oN">❌ Recusar</button></div></div>`;
-          root.innerHTML = html;
-          root.querySelector('#oY').onclick = () => api.send({ a: 'offerReply', ok: true });
-          root.querySelector('#oN').onclick = () => api.send({ a: 'offerReply', ok: false });
-          return;
+          root.innerHTML = html; bind(); return;
         }
         if (ph === 'debt') {
-          html += `<div class="opts" style="border:3px solid var(--bad);margin-top:12px"><div class="scr-title">😰 Você está devendo ${money(d.owe)}</div><div class="scr-sub">Venda casas ou hipoteque cidades até ficar positivo.</div></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">`;
+          html += `<div class="opts" style="border:3px solid var(--bad);margin-top:12px"><div class="scr-title">😰 Você está devendo ${money(d.owe)}</div><div class="scr-sub">Venda casas, hipoteque ou venda cidades pro banco até ficar positivo.</div></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">`;
           for (const x of d.props) {
             let b = '';
             if (x.cs) b = `<button class="btn small" data-a="sell" data-i="${x.i}">Vender casa +${money(x.hc / 2)}</button>`;
-            else if (x.cm) b = `<button class="btn small" data-a="mort" data-i="${x.i}">Hipotecar +${money(x.mv)}</button>`;
+            else if (x.cm) b = `<div style="display:flex;flex-direction:column;gap:4px"><button class="btn small" data-a="mort" data-i="${x.i}">Hipotecar +${money(x.mv)}</button><button class="btn ghost small" data-a="sellbank" data-i="${x.i}">Vender pro banco +${money(x.mv)}</button></div>`;
             html += propRow(x, b);
           }
           html += `</div><button class="btn bad" style="width:100%;margin-top:16px" id="bk">💀 Declarar falência</button>`;
-          root.innerHTML = html;
-          root.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => { api.send({ a: b.dataset.a, i: +b.dataset.i }); api.vibrate(20); }));
-          root.querySelector('#bk').onclick = () => { if (confirm('Declarar falência? Você sai do jogo.')) api.send({ a: 'bankrupt' }); };
-          return;
+          root.innerHTML = html; bind(); return;
         }
         if (!d.turn) {
-          html += `<div class="waitbox" style="padding:18px 0"><div class="e" style="font-size:50px">🎲</div><h2 style="font-size:22px">Vez de ${api.esc(d.turnName)}</h2><p>Rodada ${d.round}</p></div>`;
-          html += `<div class="sec">Suas cidades (${d.props.length})</div><div style="display:flex;flex-direction:column;gap:8px">${d.props.map((x) => propRow(x)).join('') || '<p class="mut">Nenhuma ainda.</p>'}</div>`;
-          root.innerHTML = html; return;
+          html += `<div class="waitbox" style="padding:14px 0"><div class="e" style="font-size:46px">🎲</div><h2 style="font-size:22px">Vez de ${api.esc(d.turnName)}</h2><p>Rodada ${d.round}</p></div>`;
+          html += `<div class="seg"><button data-w="minhas" class="${tab.w !== 'todas' ? 'on' : ''}">🏘️ Minhas (${d.props.length})</button><button data-w="todas" class="${tab.w === 'todas' ? 'on' : ''}">🃏 Todas as cartas</button></div><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">`;
+          html += tab.w === 'todas' ? allCards() : d.props.map((x) => propRow(x)).join('') || '<p class="mut">Nenhuma ainda.</p>';
+          root.innerHTML = html + '</div>'; bind(); return;
         }
         // é a vez
         const actions = [];
@@ -555,47 +665,49 @@
           if (d.cash >= 50) actions.push('<button class="btn big" data-a="payjail">💵 Pagar $50 de fiança</button>');
           if (d.jcards) actions.push('<button class="btn big blue" data-a="cardjail">🎫 Usar cartão</button>');
         }
-        if (ph === 'buy') actions.push(`<div class="scr-sub" style="margin:10px 0 0">Comprar <b>${api.esc(d.pos)}</b>?</div><div class="choices c2"><button class="choice" style="background:var(--good);color:#062b16" data-a="buy">💰 Comprar</button><button class="choice" data-a="skip">Agora não</button></div>`);
-        if (ph === 'rolling' || ph === 'moving') actions.push('<div class="waitbox" style="padding:10px"><div class="e" style="font-size:50px">🎲</div><p>Olha a TV!</p></div>');
+        if (ph === 'buy') {
+          const w = Math.min(330, window.innerWidth - 40);
+          actions.push(`<div style="display:flex;justify-content:center;margin-top:4px">${titleCard(d.buyI, { ...boardInfo(d.buyI), w })}</div>
+            <div class="choices c2"><button class="choice" style="background:var(--good);color:#062b16" data-a="buy" ${d.canAfford ? '' : 'disabled'}>💰 Comprar ${money(d.buyPrice)}</button><button class="choice" data-a="skip">Agora não</button></div>
+            ${d.canAfford ? '' : '<p class="mut center">Dinheiro insuficiente pra comprar.</p>'}`);
+        }
+        if (ph === 'rolling' || ph === 'moving' || ph === 'paying') actions.push(`<div class="waitbox" style="padding:10px"><div class="e" style="font-size:50px">${ph === 'paying' ? '💸' : '🎲'}</div><p>${ph === 'paying' ? 'Pagando aluguel… olha a carta na TV' : 'Olha a TV!'}</p></div>`);
         if (ph === 'post') actions.push('<button class="btn big good" data-a="end">✅ Encerrar minha vez</button>');
         html += `<div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">${actions.join('')}</div>`;
         const canManage = ph === 'pre' || ph === 'post' || ph === 'jail';
         if (canManage) {
-          html += `<div class="seg" style="grid-template-columns:repeat(3,1fr);margin-top:16px">${[['acoes', '🏘️ Cidades'], ['construir', '🏠 Construir'], ['negociar', '🤝 Negociar']].map(([k, l]) => `<button data-tab="${k}" class="${tab.t === k ? 'on' : ''}" style="font-size:15px">${l}</button>`).join('')}</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px" id="tabBody">`;
+          html += `<div class="seg" style="grid-template-columns:repeat(4,1fr);margin-top:16px">${[['acoes', '🏘️ Minhas'], ['construir', '🏠 Construir'], ['negociar', '🤝 Negociar'], ['cartas', '🃏 Cartas']].map(([k, l]) => `<button data-tab="${k}" class="${tab.t === k ? 'on' : ''}" style="font-size:13px;padding:12px 4px">${l}</button>`).join('')}</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">`;
           if (tab.t === 'acoes') {
-            html += d.props.map((x) => propRow(x, x.cu ? `<button class="btn small" data-a="unmort" data-i="${x.i}">Recuperar -${money(x.uv)}</button>` : x.cm ? `<button class="btn ghost small" data-a="mort" data-i="${x.i}">Hipotecar +${money(x.mv)}</button>` : '')).join('') || '<p class="mut">Você ainda não tem cidades.</p>';
+            html += d.props.map((x) => propRow(x, x.cu ? `<button class="btn small" data-a="unmort" data-i="${x.i}">Recuperar -${money(x.uv)}</button>` : x.cm ? `<div style="display:flex;flex-direction:column;gap:4px"><button class="btn ghost small" data-a="mort" data-i="${x.i}">Hipotecar +${money(x.mv)}</button>${x.sb ? `<button class="btn ghost small" data-a="sellbank" data-i="${x.i}">Vender pro banco</button>` : ''}</div>` : '')).join('') || '<p class="mut">Você ainda não tem cidades.</p>';
           } else if (tab.t === 'construir') {
             const mono = d.props.filter((x) => x.mono);
-            html += mono.length ? mono.map((x) => propRow(x, `<div style="display:flex;flex-direction:column;gap:4px">${x.cb ? `<button class="btn small good" data-a="build" data-i="${x.i}">+${x.h === 4 ? '🏨' : '🏠'} ${money(x.hc)}</button>` : ''}${x.cs ? `<button class="btn ghost small" data-a="sell" data-i="${x.i}">Vender +${money(x.hc / 2)}</button>` : ''}</div>`)).join('') : '<p class="mut">Pra construir, junte <b>todas as cidades de uma mesma cor</b> ⭐.</p>';
+            html += mono.length ? mono.map((x) => propRow(x, `<div style="display:flex;flex-direction:column;gap:4px">${x.cb ? `<button class="btn small good" data-a="build" data-i="${x.i}">+${x.h === 4 ? '🏨' : '🏠'} ${money(x.hc)}</button>` : ''}${x.cs ? `<button class="btn ghost small" data-a="sell" data-i="${x.i}">Vender +${money(x.hc / 2)}</button>` : ''}</div>`)).join('') : '<p class="mut">Pra construir, junte <b>todas as cidades de uma mesma cor</b> ⭐. Toque numa cidade pra ver na carta quanto custa cada casa.</p>';
+          } else if (tab.t === 'cartas') {
+            html += allCards();
           } else if (tab.t === 'negociar') {
             if (ph !== 'post') html += '<p class="mut">Dá pra negociar depois de rolar os dados.</p>';
             else {
               const sel = tab.sel || {};
-              html += `<div class="mut" style="font-size:14px">1. Escolha a cidade (sua pra vender, ou de outro pra comprar)</div>`;
+              html += '<div class="mut" style="font-size:14px">1. Escolha a cidade (sua pra vender, ou de outro pra comprar)</div>';
               for (const o of d.others) {
                 html += `<div style="font-weight:700;margin-top:6px;color:${o.color}">De ${api.esc(o.name)} (${money(o.cash)}):</div>`;
                 html += o.props.map((x) => `<button class="gitem ${sel.i === x.i ? 'on' : ''}" data-sel="${x.i}" data-to="${o.pid}" style="padding:8px;border-left:10px solid ${x.c}"><div>${api.esc(x.n)}<div class="m">vale ${money(x.price)}${x.m ? ' · hipotecada' : ''}</div></div></button>`).join('') || '<div class="mut" style="font-size:13px">nada negociável</div>';
               }
-              html += `<div style="font-weight:700;margin-top:6px">Suas (pra vender):</div>`;
+              html += '<div style="font-weight:700;margin-top:6px">Suas (pra vender):</div>';
               html += d.mine.map((x) => d.others.map((o) => `<button class="gitem ${sel.i === x.i && sel.to === o.pid ? 'on' : ''}" data-sel="${x.i}" data-to="${o.pid}" style="padding:8px;border-left:10px solid ${x.c}"><div>${api.esc(x.n)} → ${api.esc(o.name)}<div class="m">vale ${money(x.price)}</div></div></button>`).join('')).join('') || '<div class="mut" style="font-size:13px">nada negociável</div>';
               if (sel.i != null) {
-                const price = (sel.price != null ? sel.price : 100);
+                const price = sel.price != null ? sel.price : 100;
                 html += `<div class="opts"><div class="mut">2. Valor</div><div style="display:flex;align-items:center;gap:8px;justify-content:center;margin:8px 0"><button class="btn ghost small" data-p="-50">-50</button><b style="font-size:28px;min-width:110px;text-align:center">${money(price)}</b><button class="btn ghost small" data-p="50">+50</button></div>
                   <button class="btn good" style="width:100%" id="sendOffer">📨 Enviar proposta</button></div>`;
               }
             }
           }
           html += '</div>';
-        } else {
+        } else if (ph !== 'buy') {
           html += `<div class="sec">Suas cidades (${d.props.length})</div><div style="display:flex;flex-direction:column;gap:8px">${d.props.map((x) => propRow(x)).join('')}</div>`;
         }
         root.innerHTML = html;
-        root.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => { api.send({ a: b.dataset.a, i: b.dataset.i != null ? +b.dataset.i : undefined }); api.vibrate(25); if (['roll', 'buy', 'skip', 'end'].includes(b.dataset.a)) root.querySelectorAll('[data-a]').forEach((x) => (x.disabled = true)); }));
-        root.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab.t = b.dataset.tab; tab.sel = null; Festa.games.magnata.phone.mg(root, d, api); }));
-        root.querySelectorAll('[data-sel]').forEach((b) => (b.onclick = () => { tab.sel = { i: +b.dataset.sel, to: b.dataset.to, price: 100 }; Festa.games.magnata.phone.mg(root, d, api); }));
-        root.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { tab.sel.price = Math.max(0, (tab.sel.price != null ? tab.sel.price : 100) + +b.dataset.p); Festa.games.magnata.phone.mg(root, d, api); }));
-        const so = root.querySelector('#sendOffer');
-        if (so) so.onclick = () => { api.send({ a: 'offer', i: tab.sel.i, to: tab.sel.to, price: tab.sel.price }); tab.sel = null; api.toast('Proposta enviada!'); Festa.games.magnata.phone.mg(root, d, api); };
+        bind();
       },
     },
   });

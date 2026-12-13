@@ -101,6 +101,7 @@
     $('#tName').textContent = st.profile.name;
     $('#tRole').textContent = (st.isHost ? '👑 Host · ' : '') + 'Sala ' + (st.code || '');
     $('#tEdit').classList.toggle('hidden', st.inGame);
+    $('#tHome').classList.toggle('hidden', !(st.isHost && st.inGame));
   }
 
   // ---------- mensagens da TV ----------
@@ -174,9 +175,12 @@
       html += `<div class="sticky-go"><button id="goBtn" class="btn big good" ${ok ? '' : 'disabled'}>${!g ? 'Escolha um jogo' : !ok ? `Precisa de ${g.min}-${g.max} jogadores` : `▶ Começar ${F.esc(g.name)}`}</button></div>`;
     } else {
       const pool = L.battlePool || [];
-      const cnt = Math.min(pool.length, n <= 2 ? 3 : n === 3 ? 4 : 5);
+      const auto = n <= 2 ? 3 : n === 3 ? 4 : 5;
+      const cnt = lob.battleN || auto;
+      html += `<div class="sec">Quantos jogos na batalha?</div><div class="chips">${[0, 2, 3, 4, 5, 6, 8, 10, 13].map((v) => `<button data-bn="${v}" class="${(lob.battleN || 0) === v ? 'on' : ''}">${v ? v : `Automático (${auto})`}</button>`).join('')}</div>
+        ${pool.length && cnt > pool.length ? `<p class="mut" style="font-size:14px;margin:6px 2px">Só tem ${pool.length} jogo(s) nessas categorias, então alguns vão repetir.</p>` : ''}`;
       html += `<div class="sec">Jogos que podem cair (${pool.length})</div><div class="glist">${pool.map((id) => { const g = F.games[id]; return `<div class="gitem"><div class="e">${g.emoji}</div><div><div class="n">${F.esc(g.name)}</div><div class="m">${g.time}</div></div></div>`; }).join('') || '<p class="mut">Nenhum jogo nessas categorias para esse número de jogadores.</p>'}</div>
-        <div class="sticky-go"><button id="goBtn" class="btn big good" ${n >= 2 && cnt ? '' : 'disabled'}>${n < 2 ? 'Precisa de 2+ jogadores' : `⚔️ Começar batalha (${cnt} jogos)`}</button></div>`;
+        <div class="sticky-go"><button id="goBtn" class="btn big good" ${n >= 2 && cnt && pool.length ? '' : 'disabled'}>${n < 2 ? 'Precisa de 2+ jogadores' : `⚔️ Começar batalha (${cnt} jogos)`}</button></div>`;
     }
     html += `<div class="sec">Na sala</div>${playersHTML}`;
     view.innerHTML = html;
@@ -194,6 +198,7 @@
       patch({ opt: { key: o.key, v: c.v } });
     }));
     $('#swTut').onclick = () => patch({ tutorial: !lob.tutorial });
+    view.querySelectorAll('[data-bn]').forEach((b) => (b.onclick = () => patch({ battleN: +b.dataset.bn })));
     const go = $('#goBtn'); if (go) go.onclick = () => { F.unlockAudio(); tx({ t: 'start' }); vibrate(40); };
   }
 
@@ -370,6 +375,10 @@
       tx({ t: 'profile', ...st.profile });
       renderTop(); $('#modal').classList.add('hidden'); renderLobby();
     };
+  };
+
+  $('#tHome').onclick = () => {
+    if (confirm('Voltar todo mundo pra sala e escolher outro jogo? A partida atual acaba.')) { tx({ t: 'quit' }); vibrate(40); }
   };
 
   $('#tMenu').onclick = () => {
